@@ -5,8 +5,10 @@ use crate::memory::{format_kb, MemorySnapshot};
 const BG: [u8; 3] = [18, 20, 24];
 const TRACK: [u8; 3] = [37, 41, 50];
 const RING_OK: [u8; 3] = [56, 189, 248];
-const RING_ELEVATED: [u8; 3] = [245, 158, 11];
-const RING_WARN: [u8; 3] = [239, 68, 68];
+const RING_ELEVATED: [u8; 3] = [245, 170, 0];
+const RING_WARN: [u8; 3] = [245, 0, 0];
+const ELEVATED_LEVEL: f32 = 0.8;
+const WARN_LEVEL: f32 = 0.6;
 
 const ROW_COLORS: [[u8; 3]; 3] = [[241, 245, 249], [203, 213, 225], [148, 163, 184]];
 
@@ -34,9 +36,9 @@ pub fn render_frame(
 
     let ratio = snapshot.usage_ratio.clamp(0.0, 1.0) as f32;
     let sweep = ratio * TAU;
-    let ring_color = if snapshot.usage_ratio > 0.80 {
+    let ring_color = if snapshot.usage_ratio > ELEVATED_LEVEL.into() {
         RING_WARN
-    } else if snapshot.usage_ratio > 0.65 {
+    } else if snapshot.usage_ratio > WARN_LEVEL.into() {
         RING_ELEVATED
     } else {
         RING_OK

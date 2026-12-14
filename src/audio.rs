@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 
 const SAMPLE_RATE: u32 = 44_100;
 const FREQ_HZ: f32 = 880.0;
-const DURATION_MS: u32 = 180;
+const BEEP_COUNT: usize = 3;
+const BEEP_MS: u32 = 140;
+const GAP_MS: u32 = 90;
 const COOLDOWN: Duration = Duration::from_secs(5);
 
 static BEEPING: AtomicBool = AtomicBool::new(false);
@@ -64,7 +66,7 @@ fn play_beep_async() {
                 "--format",
                 "s16",
                 "--volume",
-                "0.35",
+                "1.0",
                 "-",
             ],
             &pcm,
@@ -104,22 +106,29 @@ fn try_pipe(program: &str, args: &[&str], data: &[u8]) -> bool {
 }
 
 fn generate_beep_pcm() -> Vec<u8> {
-    let total_samples = (SAMPLE_RATE * DURATION_MS / 1000) as usize;
-    let fade_samples = (SAMPLE_RATE * 10 / 1000) as usize;
+    let beep_samples = (SAMPLE_RATE * BEEP_MS / 1000) as usize;
+    let gap_samples = (SAMPLE_RATE * GAP_MS / 1000) as usize;
+    let fade_samples = (SAMPLE_RATE * 8 / 1000) as usize;
+    let total_samples = BEEP_COUNT * beep_samples + (BEEP_COUNT - 1) * gap_samples;
     let mut bytes = Vec::with_capacity(total_samples * 2);
 
-    for i in 0..total_samples {
-        let t = i as f32 / SAMPLE_RATE as f32;
-        let env = if i < fade_samples {
-            i as f32 / fade_samples as f32
-        } else if i + fade_samples > total_samples {
-            (total_samples - i) as f32 / fade_samples as f32
-        } else {
-            1.0
-        };
-        let sample = (TAU * FREQ_HZ * t).sin() * env * 0.6;
-        let pcm = (sample * i16::MAX as f32) as i16;
-        bytes.extend_from_slice(&pcm.to_le_bytes());
+    for pulse in 0..BEEP_COUNT {
+        for i in 0..beep_samples {
+            let t = i as f32 / SAMPLE_RATE as f32;
+            let env = if i < fade_samples {
+                i as f32 / fade_samples as f32
+            } else if i + fade_samples > beep_samples {
+                (beep_samples - i) as f32 / fade_samples as f32
+            } else {
+                1.0
+            };
+            let sample = (TAU * FREQ_HZ * t).sin() * env * 0.95;
+            let pcm = (sample * i16::MAX as f32) as i16;
+            bytes.extend_from_slice(&pcm.to_le_bytes());
+        }
+        if pulse + 1 < BEEP_COUNT {
+            bytes.resize(bytes.len() + gap_samples * 2, 0);
+        }
     }
 
     bytes
@@ -132,7 +141,9 @@ mod tests {
     #[test]
     fn generates_expected_pcm_length() {
         let pcm = generate_beep_pcm();
-        let expected_samples = (SAMPLE_RATE * DURATION_MS / 1000) as usize;
+        let beep_samples = (SAMPLE_RATE * BEEP_MS / 1000) as usize;
+        let gap_samples = (SAMPLE_RATE * GAP_MS / 1000) as usize;
+        let expected_samples = BEEP_COUNT * beep_samples + (BEEP_COUNT - 1) * gap_samples;
         assert_eq!(pcm.len(), expected_samples * 2);
     }
 }
